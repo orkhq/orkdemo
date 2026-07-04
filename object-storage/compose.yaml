@@ -1,0 +1,45 @@
+services:
+  minio:
+    image: quay.io/minio/minio:latest
+    command: server /data --console-address ":9001"
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-orkminio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-orkminio123}
+      MINIO_BROWSER_REDIRECT_URL: ${MINIO_BROWSER_REDIRECT_URL:-http://localhost:9001}
+      MINIO_SERVER_URL: ${MINIO_SERVER_URL:-http://localhost:9000}
+    ports:
+      - "${MINIO_API_BIND:-127.0.0.1:9000}:9000"
+      - "${MINIO_CONSOLE_BIND:-127.0.0.1:9001}:9001"
+    volumes:
+      - minio-data:/data
+  create-buckets:
+    image: quay.io/minio/mc:latest
+    depends_on:
+      - minio
+    restart: "no"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-orkminio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-orkminio123}
+      ORK_STATE_BUCKET: ${ORK_STATE_BUCKET:-ork-state}
+      DOCUMENT_BUCKET: ${DOCUMENT_BUCKET:-documents}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        until mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"; do
+          echo "Waiting for MinIO..."
+          sleep 2
+        done
+        until mc ready local; do
+          echo "Waiting for MinIO readiness..."
+          sleep 2
+        done
+        mc mb --ignore-existing "local/$$ORK_STATE_BUCKET"
+        mc mb --ignore-existing "local/$$DOCUMENT_BUCKET"
+        mc anonymous set none "local/$$ORK_STATE_BUCKET"
+        mc anonymous set none "local/$$DOCUMENT_BUCKET"
+
+volumes:
+  minio-data:

@@ -1,0 +1,115 @@
+version: ork/1.0
+
+metadata:
+  id: compose-nginx-demo-local
+  description: Configurable Compose environments registered with local Nginx on the same host
+  owner:
+    name: Ork
+    email: hello@tryork.dev
+
+state:
+  backend: s3
+  auth:
+    access_key_id: "${inputs.state_access_key_id}"
+    secret_access_key: "${inputs.state_secret_access_key}"
+    session_token: "${inputs.state_session_token}"
+  config:
+    bucket: "${inputs.state_bucket}"
+    prefix: demos/compose-and-script
+    region: "${inputs.state_region}"
+    endpoint: "${inputs.state_endpoint}"
+    force_path_style: true
+
+inputs:
+  demo_domain:
+    type: string
+    default: demo.tryork.dev
+  greeting:
+    type: string
+    default: Hello from an Ork-managed environment.
+  release:
+    type: string
+    default: "1.0"
+  feature:
+    type: string
+    default: disabled
+  background:
+    type: string
+    default: "#14213d"
+  accent:
+    type: string
+    default: "#fca311"
+  state_access_key_id:
+    type: string
+    default: orkminio
+  state_secret_access_key:
+    type: string
+    default: orkminio123
+    sensitive: true
+  state_session_token:
+    type: string
+    default: ""
+    sensitive: true
+  state_bucket:
+    type: string
+    default: ork-state
+  state_region:
+    type: string
+    default: us-east-1
+  state_endpoint:
+    type: string
+    default: https://objects.demo.tryork.dev
+
+runners:
+  compute:
+    type: local
+    config: {}
+
+components:
+  app:
+    type: docker-compose
+    runner: compute
+    source:
+      files:
+        compose.yaml: ./compose.yaml
+    with:
+      Dockerfile: ./Dockerfile
+      app/index.template.html: ./app/index.template.html
+      app/start.sh: ./app/start.sh
+    config:
+      command: docker compose
+    env:
+      DEMO_GREETING: "${inputs.greeting}"
+      DEMO_RELEASE: "${inputs.release}"
+      DEMO_FEATURE: "${inputs.feature}"
+      DEMO_BACKGROUND: "${inputs.background}"
+      DEMO_ACCENT: "${inputs.accent}"
+
+  route:
+    type: script
+    runner: compute
+    depends_on:
+      - app
+    source:
+      files:
+        register-route.sh: ./scripts/register-route.sh
+    config:
+      shell: [bash]
+    env:
+      DEMO_DOMAIN: "${inputs.demo_domain}"
+      UPSTREAM_HOST: 127.0.0.1
+      UPSTREAM_PORT: "${app.outputs._meta.ports.services.web.80}"
+    outputs:
+      - name: hostname
+      - name: upstream_host
+      - name: upstream_port
+      - name: nginx_fragment
+      - name: url
+    hooks:
+      pre_destroy:
+        - command: ./unregister-route.sh
+          shell: [bash, -c]
+          env:
+            DEMO_DOMAIN: "${inputs.demo_domain}"
+    with:
+      unregister-route.sh: ./scripts/unregister-route.sh

@@ -1,0 +1,4 @@
+**/.ork/
+.env
+.idea/
+**/params/*.local.env

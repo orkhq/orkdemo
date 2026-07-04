@@ -1,0 +1,17 @@
+services:
+  web:
+    build:
+      context: .
+    restart: unless-stopped
+    environment:
+      DEMO_ENVIRONMENT: ${ORK_ENV_ID}
+      DEMO_GREETING: ${DEMO_GREETING}
+      DEMO_RELEASE: ${DEMO_RELEASE}
+      DEMO_FEATURE: ${DEMO_FEATURE}
+      DEMO_BACKGROUND: ${DEMO_BACKGROUND}
+      DEMO_ACCENT: ${DEMO_ACCENT}
+    ports:
+      - target: 80
+        host_ip: 127.0.0.1
+        protocol: tcp
+        mode: host
